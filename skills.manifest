@@ -9,3 +9,4 @@ check-merge-readiness
 independent-review
 reconcile-tickets
 verify-release
+compare-evaluations
