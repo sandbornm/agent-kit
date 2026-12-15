@@ -1,0 +1,4 @@
+interface:
+  display_name: "Reconcile tickets"
+  short_description: "Check issue status against code and release evidence"
+  default_prompt: "Use $reconcile-tickets to draft corrections for issues with stale status, scope or dependencies."

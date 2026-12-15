@@ -1,0 +1,4 @@
+interface:
+  display_name: "Verify release"
+  short_description: "Check what shipped and whether it works"
+  default_prompt: "Use $verify-release to verify the deployed version and behavior in the requested environment."

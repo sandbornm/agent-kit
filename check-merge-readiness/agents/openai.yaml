@@ -1,0 +1,4 @@
+interface:
+  display_name: "Check merge readiness"
+  short_description: "Verify review, CI, and release evidence for a PR"
+  default_prompt: "Use $check-merge-readiness to tell me what can merge, what could ship, and what still needs proof."
