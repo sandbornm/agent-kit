@@ -34,7 +34,7 @@ A script is added only when a rule has been broken twice, or a routine has repea
 | `config/identities.example.conf` | Fictional commit identities, remote patterns and extra protected branches. The hook reads your private copy. |
 | `bin/doctor` | Read-only check that every skill in `skills.manifest` is symlinked into the three agent folders, the hook git actually runs is this one (per `--repo`, or the global hooks path) and gitleaks is present. Exits 1 with a report. `--skills-only` skips the hook check on purpose. |
 | `skills.manifest` | The skills that must reach every agent. |
-| `tests/run.sh` | Builds throwaway repos and proves each rule. Needs `git` and `gitleaks`. |
+| `tests/run.sh` | Builds throwaway repos and proves each rule. Needs `git`, `gitleaks` and Python 3.9 or newer. |
 
 Known limits, by design:
 
@@ -186,8 +186,9 @@ Link the skills you want or follow the full installation above. Each workflow us
 | [independent-review](independent-review/SKILL.md) | Can I demonstrate this regression against the same inputs on both revisions? |
 | [reconcile-tickets](reconcile-tickets/SKILL.md) | Which tickets disagree with the work that landed or still have unmet criteria? |
 | [verify-release](verify-release/SKILL.md) | Which revision serves traffic and what proves the change works? |
+| [compare-evaluations](compare-evaluations/SKILL.md) | Which matched cases improved or regressed, and how did cost and latency change? |
 
-Linking these skills does not configure accounts, schedule jobs or authorize posting.
+The [paired comparison](compare-evaluations/scripts/compare.py) runs locally using only the Python standard library. Other workflows are instructions. Linking these skills does not configure accounts, schedule jobs or authorize posting.
 
 ### tufte-data-viz
 

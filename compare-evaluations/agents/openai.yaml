@@ -1,0 +1,4 @@
+interface:
+  display_name: "Compare evaluations"
+  short_description: "Compare paired results, cost, and latency"
+  default_prompt: "Use $compare-evaluations to compare these two runs on the same cases and identify regressions."
