@@ -61,13 +61,20 @@ Nothing here installs itself. Run these once per machine, then run `bin/doctor` 
 ```bash
 # 1. Sparse clone: only the folders you link are checked out (same pattern as pstack)
 git clone --filter=blob:none --sparse https://github.com/sandbornm/agent-kit.git ~/.local/share/agent-kit
-git -C ~/.local/share/agent-kit sparse-checkout set bin config tufte-data-viz
+kit=~/.local/share/agent-kit
+skills=$(awk 'NF && $1 !~ /^#/ {print $1}' "$kit/skills.manifest")
+printf '%s\n' bin config "$skills" | git -C "$kit" sparse-checkout set --stdin
 
 # 2. Link each skill listed in skills.manifest into the three agents
-kit=~/.local/share/agent-kit
 for agent in claude codex grok; do
-  mkdir -p ~/."$agent"/skills
-  ln -s "$kit/tufte-data-viz" ~/."$agent"/skills/tufte-data-viz
+  dir="$HOME/.$agent/skills"
+  mkdir -p "$dir"
+  printf '%s\n' "$skills" | while IFS= read -r skill; do
+    link="$dir/${skill##*/}"
+    if [ ! -e "$link" ] && [ ! -L "$link" ]; then
+      ln -s "$kit/$skill" "$link"
+    fi
+  done
 done
 
 # 3. Create a private file once. Customize the fictional rules before linking the hook.
@@ -171,7 +178,16 @@ specific files.
 
 ## Standalone skills
 
-Not packaged as plugins. Copy the directory into `~/.claude/skills/` to use.
+Link the skills you want or follow the full installation above. Each workflow uses the active project's permissions. Shared examples must be synthetic.
+
+| Skill | Question it answers |
+| --- | --- |
+| [check-merge-readiness](check-merge-readiness/SKILL.md) | Which changes have current reviews, checks and a clear merge order? |
+| [independent-review](independent-review/SKILL.md) | Can I demonstrate this regression against the same inputs on both revisions? |
+| [reconcile-tickets](reconcile-tickets/SKILL.md) | Which tickets disagree with the work that landed or still have unmet criteria? |
+| [verify-release](verify-release/SKILL.md) | Which revision serves traffic and what proves the change works? |
+
+Linking these skills does not configure accounts, schedule jobs or authorize posting.
 
 ### tufte-data-viz
 

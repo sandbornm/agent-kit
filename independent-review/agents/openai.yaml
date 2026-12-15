@@ -1,0 +1,4 @@
+interface:
+  display_name: "Independent review"
+  short_description: "Challenge a code change with reproducible evidence"
+  default_prompt: "Use $independent-review to check my diff and identify any reproducible regressions."

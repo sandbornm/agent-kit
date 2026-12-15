@@ -5,3 +5,7 @@
 # links (pstack ships its own `unslop`, which is why this repo's is not listed).
 # Add a line only when you have decided the skill should reach every agent.
 tufte-data-viz
+check-merge-readiness
+independent-review
+reconcile-tickets
+verify-release
