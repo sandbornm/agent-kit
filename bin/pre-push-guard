@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # pre-push-guard: a git pre-push hook that enforces three rules on every push.
 #   1. Commit identity: author and committer of each outgoing commit must be an
-#      identity allowed for the remote (config/identities.conf).
+#      identity allowed for the remote (private identities.conf).
 #   2. Secrets: gitleaks scans the outgoing commits only. Fail-closed.
 #   3. Protected branches: no force-push and no deletion of main, master or the
-#      remote's default branch.
+#      remote's default branch, plus configured release branches.
 #
 # Install by symlinking this file as `pre-push` into a hooks directory (see README).
 #
@@ -20,9 +20,11 @@ set -euo pipefail
 set -f # globs in the config are patterns to match, never paths to expand
 shopt -s nocasematch extglob
 
-self=$(readlink -f "${BASH_SOURCE[0]}")
-root=$(dirname "$(dirname "$self")")
-conf=${AGENTKIT_IDENTITY_CONF:-$root/config/identities.conf}
+conf=${AGENTKIT_IDENTITY_CONF:-${XDG_CONFIG_HOME:-$HOME/.config}/agent-kit/identities.conf}
+if [[ $conf != /* ]]; then
+  printf 'pre-push-guard: identity config requires an absolute path\n' >&2
+  exit 1
+fi
 gitleaks_bin=${AGENTKIT_GITLEAKS_BIN:-gitleaks}
 
 remote_name=${1:-}
@@ -117,18 +119,24 @@ outgoing_args() {
 
 default_branches() {
   printf '%s\n' refs/heads/main refs/heads/master
-  local head
+  local head kw glob branches branch
   if head=$(git symbolic-ref -q "refs/remotes/$remote_name/HEAD" 2>/dev/null); then
     printf 'refs/heads/%s\n' "${head#refs/remotes/"$remote_name"/}"
+  fi
+  if [[ -f $conf && -r $conf ]]; then
+    while read -r kw glob branches || [[ -n $kw ]]; do
+      [[ $kw == protect ]] || continue
+      # shellcheck disable=SC2053 # remote patterns are intentional
+      [[ $remote_url == $glob ]] || continue
+      for branch in $branches; do
+        printf 'refs/heads/%s\n' "$branch"
+      done
+    done <"$conf"
   fi
 }
 
 check_identity() { # <local_sha> <remote_sha>
   local names line sha ae ce args
-  if [[ ! -r $conf ]]; then
-    add_problem "identity config not readable: $conf"
-    return
-  fi
   if ! names=$(allowed_names); then
     warn "no identity rule for remote $remote_url (add one to $conf); commit identity not checked"
     return
@@ -138,10 +146,10 @@ check_identity() { # <local_sha> <remote_sha>
   while IFS=$'\t' read -r sha ae ce; do
     [[ -n $sha ]] || continue
     if ! email_allowed "$ae" "$names"; then
-      add_problem "commit $sha: author <$ae> is not an allowed identity here (allowed: $names)"
+      add_problem "commit $sha: author is not an allowed identity here"
     fi
     if ! email_allowed "$ce" "$names"; then
-      add_problem "commit $sha: committer <$ce> is not an allowed identity here (allowed: $names)"
+      add_problem "commit $sha: committer is not an allowed identity here"
     fi
   done < <(git log --format='%h%x09%ae%x09%ce' "${args[@]}")
 }
@@ -149,7 +157,8 @@ check_identity() { # <local_sha> <remote_sha>
 check_protected() { # <remote_ref> <local_sha> <remote_sha>
   local ref=$1 local_sha=$2 remote_sha=$3 protected=0 b
   while IFS= read -r b; do
-    [[ $ref == "$b" ]] && protected=1
+    # Branch names are case-sensitive even when remote aliases ignore case.
+    [ "$ref" = "$b" ] && protected=1
   done < <(default_branches)
   [[ $protected -eq 1 ]] || return 0
   if is_zero "$local_sha"; then
@@ -182,6 +191,11 @@ scan_secrets() { # <local_sha> <remote_sha>
   fi
 }
 
+if [[ ! -f $conf || ! -r $conf ]]; then
+  add_problem "identity config not readable: $conf"
+elif ! grep -Eq '^[[:space:]]*remote[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+' "$conf"; then
+  add_problem "identity config has no remote rules"
+fi
 gitleaks_ready=1
 if [[ ${AGENTKIT_SKIP_GITLEAKS:-} == 1 ]]; then
   warn "AGENTKIT_SKIP_GITLEAKS=1: not scanning for secrets"
@@ -197,7 +211,9 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   [[ -n ${local_ref:-} ]] || continue
   [[ ${AGENTKIT_ALLOW_PROTECTED_REWRITE:-} == 1 ]] || check_protected "$remote_ref" "$local_sha" "$remote_sha"
   is_zero "$local_sha" && continue # a deletion carries no commits
-  [[ ${AGENTKIT_SKIP_IDENTITY:-} == 1 ]] || check_identity "$local_sha" "$remote_sha"
+  if [[ ${AGENTKIT_SKIP_IDENTITY:-} != 1 && -f $conf && -r $conf ]]; then
+    check_identity "$local_sha" "$remote_sha"
+  fi
   [[ $gitleaks_ready -eq 1 ]] && scan_secrets "$local_sha" "$remote_sha" "$remote_ref"
 done
 

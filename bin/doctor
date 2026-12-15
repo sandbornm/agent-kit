@@ -140,6 +140,19 @@ else
   fi
 fi
 
+if [[ $hook_checked -eq 1 ]]; then
+  conf=${AGENTKIT_IDENTITY_CONF:-${XDG_CONFIG_HOME:-$HOME/.config}/agent-kit/identities.conf}
+  if [[ $conf != /* ]]; then
+    fail "identity config requires an absolute path"
+  elif [[ ! -f $conf || ! -r $conf ]]; then
+    fail "identity config not readable at $(tilde "$conf")"
+  elif ! grep -Eq '^[[:space:]]*remote[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+' "$conf"; then
+    fail "identity config has no remote rules"
+  else
+    ok "private identity config at $(tilde "$conf")"
+  fi
+fi
+
 if command -v "${AGENTKIT_GITLEAKS_BIN:-gitleaks}" >/dev/null 2>&1; then
   ok "gitleaks on PATH"
 else
