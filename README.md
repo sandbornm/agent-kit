@@ -8,11 +8,12 @@ Skills are plain folders with a `SKILL.md`, so one checkout can feed Claude Code
 
 ```mermaid
 flowchart LR
-  repo["this repo<br/>skills + bin/ + config/"]
+  repo["this repo<br/>skills + bin/ + examples"]
   repo -- "symlink per skill<br/>(skills.manifest)" --> claude["~/.claude/skills"]
   repo -- symlink --> codex["~/.codex/skills"]
   repo -- symlink --> grok["~/.grok/skills"]
   repo -- "symlink as pre-push" --> hook["git pre-push hook"]
+  settings["Private identity and branch rules"] --> hook
   hook --> push{"git push"}
   push -- "identity, secrets,<br/>protected branch" --> remote[("remote")]
   doctor["bin/doctor"] -. "read-only check" .-> claude
@@ -23,14 +24,14 @@ flowchart LR
 
 ### What belongs here
 
-A script is added only when a rule has been broken twice, or a routine has repeated the same manual steps three times. Every script ships wired to a hook, a CI job or a routine from day one, and with tests. A script nothing calls gets deleted.
+A script is added only when a rule has been broken twice, or a routine has repeated the same manual steps three times. Every script ships wired to a hook, a CI job or a routine from day one, and with tests. A script nothing calls gets deleted. Use fictional examples. Keep real identities, repositories, tickets, transcripts, evaluation inputs and operating policies in private workspaces.
 
 ### What is here
 
 | Piece | Does |
 | --- | --- |
-| `bin/pre-push-guard` | Git pre-push hook. Blocks a push whose commits (author or committer) are not an identity allowed for the remote, whose outgoing commits contain a secret (gitleaks, fail-closed), or that force-pushes or deletes `main`, `master` or the remote's default branch. |
-| `config/identities.conf` | Which commit identities may push to which remotes. Covers `sandbornm/*` and `momnt-dev/*` only. Edit it to add an address. |
+| `bin/pre-push-guard` | Git pre-push hook. Blocks a push whose commits (author or committer) are not an identity allowed for the remote, whose outgoing commits contain a secret (gitleaks, fail-closed), or that force-pushes or deletes `main`, `master` the remote's default branch or an additional protected branch. |
+| `config/identities.example.conf` | Fictional commit identities, remote patterns and extra protected branches. The hook reads your private copy. |
 | `bin/doctor` | Read-only check that every skill in `skills.manifest` is symlinked into the three agent folders, the hook git actually runs is this one (per `--repo`, or the global hooks path) and gitleaks is present. Exits 1 with a report. `--skills-only` skips the hook check on purpose. |
 | `skills.manifest` | The skills that must reach every agent. |
 | `tests/run.sh` | Builds throwaway repos and proves each rule. Needs `git` and `gitleaks`. |
@@ -39,9 +40,19 @@ Known limits, by design:
 
 - "Outgoing" means not reachable from a remote-tracking ref or the remote's current tip. Run `git fetch --prune` now and then so a deleted remote branch does not leave a stale ref that hides its commits.
 - The default branch is protected through `refs/remotes/<remote>/HEAD`, which `git clone` sets. For a remote added by hand, run `git remote set-head <remote> --auto`. `main` and `master` are always protected.
-- A remote that matches no `remote` line in `config/identities.conf` skips the identity check and says so.
+- An unmapped remote triggers a warning and skips identity matching. Secret and branch checks still run. A missing config or one with no remote rules blocks the push, even if you skip identity matching.
 
 Overrides exist for the rare deliberate case. Set them for one command only: `AGENTKIT_SKIP_IDENTITY=1`, `AGENTKIT_SKIP_GITLEAKS=1` (also the only way to push without gitleaks installed) and `AGENTKIT_ALLOW_PROTECTED_REWRITE=1`. The guard prints a warning when one is used. `git push --no-verify` skips every hook; CI and branch protection remain the backstop.
+
+### Private settings
+
+Upgrading an existing installation? Before updating, copy the rules you need from the old `config/identities.conf` into your private file. Keep an existing private file intact. The new hook never falls back to a tracked config.
+
+The default is `~/.config/agent-kit/identities.conf`. Setting `XDG_CONFIG_HOME` changes the config directory. An absolute `AGENTKIT_IDENTITY_CONF` overrides the file path. The hook reads rules as data. Put one rule per line.
+
+* `identity` defines an alias and its allowed email patterns.
+* The first matching `remote` rule selects allowed aliases for a normalized repository path. Include both authors and committers in your policy.
+* Each matching `protect` rule adds exact short branch names to the default set. For example, `protect github.com/example-team/* stable release` blocks deletions and non-fast-forward updates to those branches. It permits fast-forward updates. Configure required reviews and CI in the hosting service.
 
 ### Install
 
@@ -59,10 +70,16 @@ for agent in claude codex grok; do
   ln -s "$kit/tufte-data-viz" ~/."$agent"/skills/tufte-data-viz
 done
 
-# 3. Install the hook in each repo you want guarded (per repo; touches only .git/hooks)
+# 3. Create a private file once. Customize the fictional rules before linking the hook.
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/agent-kit"
+if [ ! -e "$config_dir/identities.conf" ] && [ ! -L "$config_dir/identities.conf" ]; then
+  (umask 077 && mkdir -p "$config_dir" && cp -n "$kit/config/identities.example.conf" "$config_dir/identities.conf")
+fi
+
+# 4. Install the hook in each repo you want guarded (per repo; touches only .git/hooks)
 ln -s "$kit/bin/pre-push-guard" /path/to/repo/.git/hooks/pre-push
 
-# 4. Check the skills and every guarded repo
+# 5. Check the skills and every guarded repo
 "$kit/bin/doctor" --repo /path/to/repo --repo /path/to/another
 ```
 

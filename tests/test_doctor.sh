@@ -6,6 +6,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 # A fake repo root (doctor locates the manifest relative to itself) plus a wired-up HOME.
 setup() {
+  mkdir -p "$HOME/.config/agent-kit"
+  cp "$ROOT/config/identities.example.conf" "$HOME/.config/agent-kit/identities.conf"
   FAKE=$TMP/kit
   mkdir -p "$FAKE/bin" "$FAKE/alpha" "$FAKE/nested/beta"
   cp "$ROOT/bin/doctor" "$ROOT/bin/pre-push-guard" "$FAKE/bin/"
@@ -220,6 +222,26 @@ test_this_repos_manifest_points_at_real_skills() {
   capture "$ROOT/bin/doctor"
   assert_not_contains "$out" "has no SKILL.md" "manifest check"
   assert_not_contains "$out" "two skills named" "manifest check"
+}
+
+test_missing_private_config_fails_hook_check_only() {
+  setup
+  export XDG_CONFIG_HOME="$TMP/empty"
+  capture doctor
+  assert_eq 1 "$status" "missing config"
+  assert_contains "$out" "identity config not readable" "private path"
+  capture doctor --skills-only
+  assert_eq 0 "$status" "skills do not require push rules"
+}
+
+test_relative_config_cannot_select_checkout_policy() {
+  setup
+  cd "$TMP"
+  cp "$ROOT/config/identities.example.conf" local.conf
+  export AGENTKIT_IDENTITY_CONF=local.conf
+  capture doctor
+  assert_eq 1 "$status" "relative config rejected"
+  assert_contains "$out" "requires an absolute path" "config location"
 }
 
 run_tests
